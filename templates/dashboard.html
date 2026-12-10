@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CampusPulse Live Monitoring</title>
+  <style>
+    :root { color-scheme: dark; --bg:#07111f; --card:#101c2e; --line:#23344b; --cyan:#38bdf8; --red:#fb7185; --green:#34d399; --text:#dbeafe; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:Inter,system-ui,sans-serif; }
+    header { display:flex; justify-content:space-between; align-items:center; padding:20px 28px; border-bottom:1px solid var(--line); }
+    h1 { margin:0; font-size:22px; } h2 { font-size:15px; margin:0 0 12px; }
+    .status { color:var(--green); font-weight:700; } .status::before { content:""; display:inline-block; width:8px; height:8px; margin-right:8px; border-radius:50%; background:var(--green); }
+    main { padding:20px 28px 28px; }
+    .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:14px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; }
+    .metric { font-size:28px; font-weight:800; color:white; } .label { color:#94a3b8; font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+    .grid { display:grid; grid-template-columns:2fr 1fr; gap:14px; }
+    canvas { width:100%; height:260px; background:#0b1727; border-radius:8px; }
+    .anomaly-panel { min-height:260px; border:1px solid var(--line); border-radius:12px; padding:18px; }
+    .live-reading { margin:10px 0; display:flex; justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:8px; }
+    .badge { display:inline-block; padding:5px 9px; border-radius:999px; font-size:12px; font-weight:800; }
+    .normal { background:rgba(52,211,153,.14); color:var(--green); } .danger { background:rgba(251,113,133,.16); color:var(--red); }
+    table { width:100%; border-collapse:collapse; font-size:13px; } th,td { padding:9px; border-bottom:1px solid var(--line); text-align:left; }
+    .bottom { margin-top:14px; }
+    @media(max-width:900px){ .cards{grid-template-columns:repeat(2,1fr)} .grid{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CampusPulse — Live Lab Monitor</h1>
+    <div id="streamStatus" class="status">Connecting</div>
+  </header>
+  <main>
+    <section class="cards">
+      <div class="card"><div class="label">Power</div><div class="metric" id="power">-- W</div></div>
+      <div class="card"><div class="label">Voltage</div><div class="metric" id="voltage">-- V</div></div>
+      <div class="card"><div class="label">Active computers</div><div class="metric" id="computers">--</div></div>
+      <div class="card"><div class="label">Anomaly score</div><div class="metric" id="score">--%</div></div>
+    </section>
+    <section class="grid">
+      <div class="card"><h2>Power stream</h2><canvas id="powerChart"></canvas></div>
+      <div class="anomaly-panel">
+        <h2>Latest prediction</h2>
+        <div id="predictionBadge" class="badge normal">Waiting</div>
+        <div class="live-reading"><span>Timestamp</span><strong id="timestamp">--</strong></div>
+        <div class="live-reading"><span>Current</span><strong id="current">-- A</strong></div>
+        <div class="live-reading"><span>Frequency</span><strong id="frequency">-- Hz</strong></div>
+        <div class="live-reading"><span>Actual label</span><strong id="actual">--</strong></div>
+      </div>
+    </section>
+    <section class="card bottom">
+      <h2>Test Stream: {{ test_count }} rows / {{ test_anomalies }} anomalies | Model F1: {{ "%.3f"|format(metrics.f1) }}</h2>
+      <table>
+        <thead><tr><th>Timestamp</th><th>Power</th><th>Voltage</th><th>Prediction</th><th>Type</th></tr></thead>
+        <tbody id="events"></tbody>
+      </table>
+    </section>
+  </main>
+  <script>
+    const powerHistory = [];
+    const canvas = document.getElementById("powerChart");
+    const ctx = canvas.getContext("2d");
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * devicePixelRatio;
+      canvas.height = rect.height * devicePixelRatio;
+      ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+    }
+    resizeCanvas();
+    window.addEventListener("resize", resizeCanvas);
+
+    function drawChart() {
+      const w = canvas.clientWidth, h = canvas.clientHeight;
+      ctx.clearRect(0,0,w,h);
+      ctx.strokeStyle="#23344b"; ctx.lineWidth=1;
+      for(let i=0;i<5;i++){const y=i*h/4+.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+      if(powerHistory.length<2)return;
+      const max=Math.max(...powerHistory,1), min=0;
+      ctx.strokeStyle="#38bdf8"; ctx.lineWidth=2; ctx.beginPath();
+      powerHistory.forEach((value,i)=>{
+        const x=i/(powerHistory.length-1)*w;
+        const y=h-(value-min)/(max-min)*h*.85-h*.05;
+        i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+      });
+      ctx.stroke();
+    }
+
+    const source = new EventSource("/api/stream");
+    source.onopen = () => document.getElementById("streamStatus").textContent="Live";
+    source.onerror = () => document.getElementById("streamStatus").textContent="Reconnecting";
+    source.onmessage = (event) => {
+      const d=JSON.parse(event.data);
+      document.getElementById("power").textContent=d.power.toFixed(1)+" W";
+      document.getElementById("voltage").textContent=d.voltage.toFixed(1)+" V";
+      document.getElementById("computers").textContent=d.active_computers;
+      document.getElementById("score").textContent=(d.probability*100).toFixed(1)+"%";
+      document.getElementById("timestamp").textContent=d.timestamp;
+      document.getElementById("current").textContent=d.current.toFixed(3)+" A";
+      document.getElementById("frequency").textContent=d.frequency.toFixed(2)+" Hz";
+      document.getElementById("actual").textContent=d.actual_type;
+      const badge=document.getElementById("predictionBadge");
+      badge.textContent=d.prediction?"ANOMALY":"NORMAL";
+      badge.className="badge "+(d.prediction?"danger":"normal");
+      powerHistory.push(d.power); if(powerHistory.length>80)powerHistory.shift();
+      drawChart();
+      const row=document.getElementById("events").insertRow(0);
+      row.innerHTML=`<td>${d.timestamp}</td><td>${d.power.toFixed(1)} W</td><td>${d.voltage.toFixed(1)} V</td><td><span class="badge ${d.prediction?"danger":"normal"}">${d.prediction?"Anomaly":"Normal"}</span></td><td>${d.actual_type}</td>`;
+      while(document.getElementById("events").rows.length>12)document.getElementById("events").deleteRow(12);
+    };
+  </script>
+</body>
+</html>
