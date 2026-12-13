@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CampusPulse — Smart Lab Energy & Maintenance</title>
+  <link rel="stylesheet" href="../static/style.css" />
+</head>
+<body>
+  <div class="navbar">
+    <div class="brand">
+      <div class="logo-icon">CP</div>
+      <div>
+        <h1>
+          {% if user.role == 'admin' %}<span id="live-dot" class="pulse-dot"></span>{% endif %}
+          CampusPulse
+        </h1>
+        <p>{{ user.full_name }} • {{ "Admin Console" if user.role == "admin" else "Technician Portal" }}</p>
+      </div>
+    </div>
+
+    <div class="btn-group">
+      {% if user.role == 'admin' %}
+        <button id="stream-btn" class="btn-stream" onclick="toggleStream()">▶ Live Stream</button>
+        <button id="exam-btn" class="btn-dark" onclick="toggleExam()">
+          {{ "Exam Mode: ON" if admin_state.is_exam_day == 1 else "Exam Mode: OFF" }}
+        </button>
+        <button class="btn-blue" onclick="toggleDrawer(true)">⚙ Simulator</button>
+      {% endif %}
+      <a href="/logout"><button class="btn-dark">Switch User</button></a>
+    </div>
+  </div>
+
+  <div class="container">
+    {% if user.role == 'admin' %}
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('overview', this)">Live Overview</button>
+      <button class="tab-btn" onclick="switchTab('maintenance', this)">
+        Maintenance Queue <span id="ticket-badge" class="count-pill" style="display:none;">0</span>
+      </button>
+      <button class="tab-btn" onclick="switchTab('staff', this)">Technicians</button>
+      <button class="tab-btn" onclick="switchTab('history', this)">Sensor Logs</button>
+    </div>
+
+    <!-- TAB 1: OVERVIEW -->
+    <div id="tab-overview" class="tab-panel active">
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">Active Power Load</div>
+          <div class="kpi-value" id="kpi-power">-- W</div>
+          <div class="kpi-sub" id="kpi-time">Awaiting telemetry packet</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Grid Voltage</div>
+          <div class="kpi-value" id="kpi-voltage">-- V</div>
+          <div class="kpi-sub">Nominal band: 190V – 250V</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Lab Occupancy</div>
+          <div class="kpi-value" id="kpi-pcs">-- / 90 PCs</div>
+          <div class="kpi-sub" id="kpi-schedule">Schedule: Regular</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">System Health</div>
+          <div class="kpi-value" id="kpi-status" style="font-size: 1.35rem;">READY</div>
+          <div class="kpi-sub" id="kpi-reason">Click Live Stream or Simulator</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Real-Time Power Consumption Trend</span>
+          <span style="font-size: 0.78rem; color: var(--muted);">● Normal &nbsp; <span style="color:#ef4444;">● Anomaly</span></span>
+        </div>
+        <canvas id="powerChart" width="1120" height="180"></canvas>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Latest 5 Incoming Readings</span>
+          <button class="btn-dark btn-sm" onclick="switchTab('history', document.querySelectorAll('.tab-btn')[3])">View All →</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Voltage</th>
+                <th>Power</th>
+                <th>Active PCs</th>
+                <th>Status</th>
+                <th>Diagnosis</th>
+              </tr>
+            </thead>
+            <tbody id="recent-logs-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: MAINTENANCE QUEUE -->
+    <div id="tab-maintenance" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Anomaly Review & Maintenance Dispatch Queue</span>
+          <span style="font-size: 0.8rem; color: var(--muted);">Review proof photos, approve fixes, or reject for rework</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Ticket</th>
+                <th>Lab & Timeline</th>
+                <th>Detected Fault</th>
+                <th>Assigned To</th>
+                <th>Report & Photo Proof</th>
+                <th>Admin Decision</th>
+              </tr>
+            </thead>
+            <tbody id="admin-tickets-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: TECHNICIANS DIRECTORY -->
+    <div id="tab-staff" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Provision New Technician Account</span>
+        </div>
+        <form onsubmit="addNewWorker(event)">
+          <div class="form-grid-2">
+            <div>
+              <label>Full Name</label>
+              <input type="text" id="w-name" placeholder="e.g. Pranab Kalita" required />
+            </div>
+            <div>
+              <label>Specialty / Role</label>
+              <input type="text" id="w-spec" placeholder="e.g. Electrician / Network Tech" required />
+            </div>
+            <div>
+              <label>Login Username</label>
+              <input type="text" id="w-user" placeholder="e.g. worker3" required />
+            </div>
+            <div>
+              <label>Initial Password</label>
+              <input type="text" id="w-pass" placeholder="e.g. work123" required />
+            </div>
+          </div>
+          <div style="margin-top: 12px;">
+            <button type="submit" class="btn-blue">+ Create Technician Account</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Technician Directory (Click a Technician for Full Profile & Work Log)</span>
+        </div>
+        <div id="staff-stats-grid" class="staff-grid"></div>
+      </div>
+    </div>
+
+    <!-- TAB 4: TELEMETRY HISTORY -->
+    <div id="tab-history" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Complete Sensor Packet Log (SQLite Database)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Voltage</th>
+                <th>Power</th>
+                <th>Active PCs</th>
+                <th>Status</th>
+                <th>Confidence</th>
+                <th>ML / Rule Diagnosis</th>
+              </tr>
+            </thead>
+            <tbody id="logs-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- WORKER PROFILE & WORK LOG DRAWER -->
+    <div id="worker-backdrop" class="drawer-backdrop" onclick="closeWorkerDrawer()"></div>
+    <div id="worker-detail-drawer" class="drawer">
+      <div class="card-header">
+        <span class="card-title">Technician Profile & Work History</span>
+        <button class="btn-dark btn-sm" onclick="closeWorkerDrawer()">✕ Close</button>
+      </div>
+      <div id="worker-detail-body"></div>
+    </div>
+
+    <!-- SLIDE-OVER SIMULATOR DRAWER -->
+    <div id="drawer-backdrop" class="drawer-backdrop" onclick="toggleDrawer(false)"></div>
+    <div id="sim-drawer" class="drawer">
+      <div class="card-header">
+        <span class="card-title">ESP32 + Lab Server Simulator</span>
+        <button class="btn-dark btn-sm" onclick="toggleDrawer(false)">✕ Close</button>
+      </div>
+      <p style="font-size: 0.82rem; color: var(--muted); margin-top: 0;">
+        Inject live test packets into <code>/api/ingest</code> to demonstrate detection and maintenance dispatch.
+      </p>
+
+      <div style="font-size: 0.76rem; color: var(--muted); text-transform: uppercase; margin: 14px 0 8px;">1-Click Scenarios</div>
+      <div class="drawer-grid">
+        <button class="btn-dark" onclick="sendPreset('normal')">Normal Afternoon Lab (55 PCs)</button>
+        <button class="btn-dark" onclick="sendPreset('sunday')">Sunday Session (72 PCs)</button>
+        <button class="btn-amber" onclick="sendPreset('wastage')">Night Wastage (20 PCs • Closed)</button>
+        <button class="btn-red" onclick="sendPreset('leakage')">Midnight Power Leakage (920 W)</button>
+        <button class="btn-red" onclick="sendPreset('voltage')">Grid Voltage Surge (262 V)</button>
+      </div>
+
+      <div style="font-size: 0.76rem; color: var(--muted); text-transform: uppercase; margin: 20px 0 8px; border-top: 1px solid var(--border); padding-top: 14px;">Custom Packet Builder</div>
+      <div class="drawer-grid">
+        <div>
+          <label>Simulated Time (HH:MM)</label>
+          <input type="time" id="sim-time" value="14:30" />
+        </div>
+        <div>
+          <label>Active PCs (0 – 90)</label>
+          <input type="number" id="sim-pcs" min="0" max="90" value="40" />
+        </div>
+        <div>
+          <label>Power Draw (Watts)</label>
+          <input type="number" id="sim-power" min="100" max="10000" value="3750" />
+        </div>
+        <div>
+          <label>Grid Voltage (V)</label>
+          <input type="number" id="sim-volt" min="150" max="280" value="230" />
+        </div>
+        <div>
+          <label>Lab Schedule State</label>
+          <select id="sim-open">
+            <option value="1">Lab Open (1)</option>
+            <option value="0">Lab Closed (0)</option>
+          </select>
+        </div>
+        <button class="btn-blue" onclick="sendCustom()">Send Custom Packet</button>
+      </div>
+    </div>
+
+    {% else %}
+    <!-- WORKER PORTAL: ACTIVE WORKING TAB + 3-SECTION HISTORY TAB -->
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('w-active', this)">
+        Working / Active Tasks <span id="worker-active-badge" class="count-pill" style="display:none;">0</span>
+      </button>
+      <button class="tab-btn" onclick="switchTab('w-history', this)">Work History</button>
+    </div>
+
+    <div id="tab-w-active" class="tab-panel active">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Active & Assigned Work Orders</span>
+          <button class="btn-dark btn-sm" onclick="loadWorkerTickets()">Refresh</button>
+        </div>
+        <div id="worker-tasks-container"></div>
+      </div>
+    </div>
+
+    <div id="tab-w-history" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">Maintenance History</span>
+          <span style="font-size: 0.8rem; color: var(--muted);">Filter by recent, solved, or declined/returned tasks</span>
+        </div>
+        <div class="sub-filters">
+          <button class="sub-pill active" onclick="setHistoryFilter('all', this)">Recent (All)</button>
+          <button class="sub-pill" onclick="setHistoryFilter('solved', this)">Solved</button>
+          <button class="sub-pill" onclick="setHistoryFilter('declined', this)">Declined / Returned</button>
+        </div>
+        <div id="worker-history-container"></div>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div id="toast"></div>
+
+  <script id="app-config" type="application/json">
+    {{ {"role": user.role, "workers": workers, "isExamDay": admin_state.is_exam_day} | tojson }}
+  </script>
+  <script src="../static/app.js"></script>
+</body>
+</html>

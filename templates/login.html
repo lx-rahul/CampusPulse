@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — CampusPulse Energy & Maintenance</title>
+  <link rel="stylesheet" href="../static/login.css" />
+</head>
+<body>
+  <div class="auth-shell">
+    <!-- Left Product & Architecture Panel -->
+    <aside class="brand-panel">
+      <div class="brand-top">
+        <div class="logo-row">
+          <div class="logo-mark">CP</div>
+          <span class="logo-text">CampusPulse</span>
+        </div>
+      </div>
+
+      <div class="brand-mid">
+        <div class="badge-pill">
+          <span class="status-dot"></span>
+          Hybrid IoT + ML Telemetry Active
+        </div>
+        <h2>Smart Lab Energy & Predictive Maintenance</h2>
+        <p>
+          Real-time electrical anomaly detection and technician dispatch built for
+          campus computer laboratories.
+        </p>
+
+        <div class="feature-list">
+          <div class="feature-item">
+            <span class="feature-icon">01</span>
+            <span>Instant grid fault & schedule policy protection</span>
+          </div>
+          <div class="feature-item">
+            <span class="feature-icon">02</span>
+            <span>Random Forest behavioral load & leakage scoring</span>
+          </div>
+          <div class="feature-item">
+            <span class="feature-icon">03</span>
+            <span>Closed-loop Admin dispatch & technician audit logs</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="brand-foot">
+        <span>Jorhat Engineering College • CSE</span>
+        <span>Internal Staff Access Only</span>
+      </div>
+    </aside>
+
+    <!-- Right Sign-In Panel -->
+    <main class="form-panel">
+      <div class="form-box">
+        <div class="form-header">
+          <h1>Sign in to workspace</h1>
+          <p>Enter credentials provisioned by your Lab Administrator.</p>
+        </div>
+
+        {% if error %}
+          <div class="alert-err">{{ error }}</div>
+        {% endif %}
+
+        <form method="POST" id="loginForm">
+          <div class="field">
+            <label for="username">Username</label>
+            <div class="input-wrap">
+              <input type="text" id="username" name="username" placeholder="e.g. admin or worker1" autocomplete="username" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="password">Password</label>
+            <div class="input-wrap">
+              <input type="password" id="password" name="password" placeholder="••••••••" autocomplete="current-password" required />
+              <button type="button" class="toggle-pw" onclick="togglePassword()">Show</button>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-signin">Sign In</button>
+        </form>
+
+        <div class="admin-note">
+          No self-registration. New technician accounts are created by the Admin.
+        </div>
+
+        <div class="demo-section">
+          <div class="demo-label">Quick Presentation Access</div>
+          <div class="demo-grid">
+            <button type="button" class="demo-card" onclick="quickLogin('admin', 'admin123')">
+              <div>
+                <div class="demo-role">Dr. A. Sharma</div>
+                <div class="demo-sub">Lab In-Charge • Full Telemetry & Dispatch</div>
+              </div>
+              <span class="demo-tag">ADMIN</span>
+            </button>
+
+            <button type="button" class="demo-card" onclick="quickLogin('worker1', 'work123')">
+              <div>
+                <div class="demo-role">Raju Das</div>
+                <div class="demo-sub">Electrician • Hardware & Grid Faults</div>
+              </div>
+              <span class="demo-tag">WORKER</span>
+            </button>
+
+            <button type="button" class="demo-card" onclick="quickLogin('worker2', 'work123')">
+              <div>
+                <div class="demo-role">Bikash Bora</div>
+                <div class="demo-sub">IT Technician • Lab Systems & Schedule</div>
+              </div>
+              <span class="demo-tag">WORKER</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function togglePassword() {
+      const pw = document.getElementById('password');
+      const btn = document.querySelector('.toggle-pw');
+      if (pw.type === 'password') {
+        pw.type = 'text';
+        btn.textContent = 'Hide';
+      } else {
+        pw.type = 'password';
+        btn.textContent = 'Show';
+      }
+    }
+
+    function quickLogin(u, p) {
+      document.getElementById('username').value = u;
+      document.getElementById('password').value = p;
+      document.getElementById('loginForm').submit();
+    }
+  </script>
+</body>
+</html>
